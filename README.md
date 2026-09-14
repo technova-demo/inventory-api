@@ -15,3 +15,15 @@ npm install
 npm run build
 npm start
 ```
+
+## Test it
+
+The tests need an empty database of their own, because each test drops and recreates every table.
+They read `TEST_DATABASE_URL`, which defaults to the `inventory_test` database of the same server:
+
+```bash
+createdb -U inventory inventory_test
+npm test
+```
+
+The tests run one at a time, as they share that database.

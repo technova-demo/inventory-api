@@ -2,6 +2,7 @@ import { Router } from "express";
 import type { Pool } from "pg";
 
 import type { Dependencies } from "./app";
+import { isWholeNumber } from "./validation";
 
 export interface StockLevel {
   warehouse: string;
@@ -16,6 +17,19 @@ export async function listStockLevels(pool: Pool, sku: string): Promise<StockLev
   return result.rows.map((row) => ({ warehouse: row.warehouse, onHand: row.on_hand }));
 }
 
+export async function setStockLevel(
+  pool: Pool,
+  sku: string,
+  warehouse: string,
+  onHand: number,
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO stock (sku, warehouse, on_hand) VALUES ($1, $2, $3)
+     ON CONFLICT (sku, warehouse) DO UPDATE SET on_hand = EXCLUDED.on_hand, updated_at = now()`,
+    [sku, warehouse, onHand],
+  );
+}
+
 export function stockRoutes({ pool }: Dependencies): Router {
   const router = Router();
 
@@ -27,6 +41,17 @@ export function stockRoutes({ pool }: Dependencies): Router {
       return;
     }
     response.json({ sku, levels });
+  });
+
+  router.put("/:sku/:warehouse", async (request, response) => {
+    const { sku, warehouse } = request.params;
+    const onHand = request.body?.onHand;
+    if (!isWholeNumber(onHand, 0)) {
+      response.status(400).json({ error: "onHand must be a whole number of 0 or more" });
+      return;
+    }
+    await setStockLevel(pool, sku, warehouse, onHand);
+    response.json({ sku, warehouse, onHand });
   });
 
   return router;
