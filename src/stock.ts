@@ -1,7 +1,9 @@
 import { Router } from "express";
+import type Redis from "ioredis";
 import type { Pool } from "pg";
 
 import type { Dependencies } from "./app";
+import { cacheLevels, forgetLevels, readCachedLevels } from "./cache";
 import { isWholeNumber } from "./validation";
 
 export interface StockLevel {
@@ -30,12 +32,22 @@ export async function setStockLevel(
   );
 }
 
-export function stockRoutes({ pool }: Dependencies): Router {
+async function readStockLevels(pool: Pool, redis: Redis, sku: string): Promise<StockLevel[]> {
+  const cached = await readCachedLevels(redis, sku);
+  if (cached !== null) {
+    return cached;
+  }
+  const levels = await listStockLevels(pool, sku);
+  await cacheLevels(redis, sku, levels);
+  return levels;
+}
+
+export function stockRoutes({ pool, redis }: Dependencies): Router {
   const router = Router();
 
   router.get("/:sku", async (request, response) => {
     const sku = request.params.sku;
-    const levels = await listStockLevels(pool, sku);
+    const levels = await readStockLevels(pool, redis, sku);
     if (levels.length === 0) {
       response.status(404).json({ error: "No stock is recorded for this SKU" });
       return;
@@ -51,6 +63,7 @@ export function stockRoutes({ pool }: Dependencies): Router {
       return;
     }
     await setStockLevel(pool, sku, warehouse, onHand);
+    await forgetLevels(redis, [sku]);
     response.json({ sku, warehouse, onHand });
   });
 

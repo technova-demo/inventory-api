@@ -1,10 +1,12 @@
 import express, { type NextFunction, type Request, type Response } from "express";
+import type Redis from "ioredis";
 import type { Pool } from "pg";
 
 import { stockRoutes } from "./stock";
 
 export interface Dependencies {
   pool: Pool;
+  redis: Redis;
 }
 
 export function createApp(dependencies: Dependencies): express.Express {
