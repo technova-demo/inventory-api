@@ -8,7 +8,18 @@ them through a Redis cache.
 
 ## Run it
 
-The API needs PostgreSQL 16 and Redis 7. Create the table with `migrations/001_create_stock.sql`,
+```bash
+docker compose up --build
+```
+
+The API listens on port 3000. PostgreSQL creates the tables from `migrations/` when its volume is
+new. Apply a later migration to an existing volume with psql:
+
+```bash
+docker compose exec -T postgres psql -U inventory inventory < migrations/<file>.sql
+```
+
+To run the API outside Docker, start only the databases with `docker compose up -d postgres redis`,
 then:
 
 ```bash
@@ -28,10 +39,12 @@ It reads these environment variables:
 ## Test it
 
 The tests need an empty database of their own, because each test drops and recreates every table.
-They read `TEST_DATABASE_URL`, which defaults to the `inventory_test` database of the same server:
+They read `TEST_DATABASE_URL`, which defaults to the `inventory_test` database of the Compose
+PostgreSQL:
 
 ```bash
-createdb -U inventory inventory_test
+docker compose up -d postgres
+docker compose exec postgres createdb -U inventory inventory_test
 npm test
 ```
 
