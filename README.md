@@ -6,6 +6,14 @@ them through a Redis cache.
 > This repository is demo data for EnterpriseMind. TechNova and the people in its history are
 > fictional.
 
+## API
+
+| Method | Path                     | What it does                                    |
+| ------ | ------------------------ | ----------------------------------------------- |
+| GET    | `/health`                | Answers `{"status": "ok"}`                      |
+| GET    | `/stock/:sku`            | Units on hand of a SKU in each warehouse        |
+| PUT    | `/stock/:sku/:warehouse` | Records a stock count, such as `{"onHand": 40}` |
+
 ## Run it
 
 ```bash
@@ -50,3 +58,12 @@ npm test
 
 The tests run one at a time, as they share that database. They use ioredis-mock in place of
 Redis, so they need no Redis server.
+
+## Status
+
+- [x] Stock levels per SKU and warehouse
+- [x] Stock levels cached for product pages
+- [ ] Reservations at checkout
+- [ ] Confirm or release reservations when the payment ends
+- [ ] Release reservations that are never confirmed
+- [ ] Move stock between warehouses
