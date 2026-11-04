@@ -9,14 +9,21 @@ import { isWholeNumber } from "./validation";
 export interface StockLevel {
   warehouse: string;
   onHand: number;
+  reserved: number;
+  available: number;
 }
 
 export async function listStockLevels(pool: Pool, sku: string): Promise<StockLevel[]> {
-  const result = await pool.query<{ warehouse: string; on_hand: number }>(
-    "SELECT warehouse, on_hand FROM stock WHERE sku = $1 ORDER BY warehouse",
+  const result = await pool.query<{ warehouse: string; on_hand: number; reserved: number }>(
+    "SELECT warehouse, on_hand, reserved FROM stock WHERE sku = $1 ORDER BY warehouse",
     [sku],
   );
-  return result.rows.map((row) => ({ warehouse: row.warehouse, onHand: row.on_hand }));
+  return result.rows.map((row) => ({
+    warehouse: row.warehouse,
+    onHand: row.on_hand,
+    reserved: row.reserved,
+    available: row.on_hand - row.reserved,
+  }));
 }
 
 export async function setStockLevel(

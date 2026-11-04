@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type Redis from "ioredis";
 import type { Pool } from "pg";
 
+import { reservationRoutes } from "./reservations";
 import { stockRoutes } from "./stock";
 
 export interface Dependencies {
@@ -17,6 +18,7 @@ export function createApp(dependencies: Dependencies): express.Express {
     response.json({ status: "ok" });
   });
   app.use("/stock", stockRoutes(dependencies));
+  app.use("/reservations", reservationRoutes(dependencies));
 
   // Express knows an error handler by its four parameters, so _next stays although it is unused.
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
