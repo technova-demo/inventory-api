@@ -99,3 +99,17 @@ test("a reservation removes the cached levels of its SKUs", async () => {
 
   expect(await readDelhiLevel("MUG-RED")).toMatchObject({ reserved: 3 });
 });
+
+test("a stock count below the units held is refused", async () => {
+  await reserve("order-1", [{ sku: "MUG-RED", quantity: 4 }]).expect(201);
+
+  await request(app).put("/stock/MUG-RED/delhi").send({ onHand: 3 }).expect(409);
+  await request(app).put("/stock/MUG-RED/delhi").send({ onHand: 4 }).expect(200);
+
+  expect(await readDelhiLevel("MUG-RED")).toEqual({
+    warehouse: "delhi",
+    onHand: 4,
+    reserved: 4,
+    available: 0,
+  });
+});

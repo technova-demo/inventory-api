@@ -26,17 +26,20 @@ export async function listStockLevels(pool: Pool, sku: string): Promise<StockLev
   }));
 }
 
+/** Records a stock count, unless it is below the units that reservations hold. */
 export async function setStockLevel(
   pool: Pool,
   sku: string,
   warehouse: string,
   onHand: number,
-): Promise<void> {
-  await pool.query(
+): Promise<boolean> {
+  const result = await pool.query(
     `INSERT INTO stock (sku, warehouse, on_hand) VALUES ($1, $2, $3)
-     ON CONFLICT (sku, warehouse) DO UPDATE SET on_hand = EXCLUDED.on_hand, updated_at = now()`,
+     ON CONFLICT (sku, warehouse) DO UPDATE SET on_hand = EXCLUDED.on_hand, updated_at = now()
+     WHERE stock.reserved <= EXCLUDED.on_hand`,
     [sku, warehouse, onHand],
   );
+  return result.rowCount === 1;
 }
 
 async function readStockLevels(pool: Pool, redis: Redis, sku: string): Promise<StockLevel[]> {
@@ -69,7 +72,11 @@ export function stockRoutes({ pool, redis }: Dependencies): Router {
       response.status(400).json({ error: "onHand must be a whole number of 0 or more" });
       return;
     }
-    await setStockLevel(pool, sku, warehouse, onHand);
+    const recorded = await setStockLevel(pool, sku, warehouse, onHand);
+    if (!recorded) {
+      response.status(409).json({ error: "The count is below the units held by reservations" });
+      return;
+    }
     await forgetLevels(redis, [sku]);
     response.json({ sku, warehouse, onHand });
   });

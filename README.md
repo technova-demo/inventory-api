@@ -24,7 +24,7 @@ Checkout holds the units of an order in one warehouse:
 ```
 
 Held units no longer count as available. When any item is short, nothing is held and the API
-answers 409.
+answers 409. A stock count below the units held gets 409 too, and the old count stays.
 
 ## Run it
 
@@ -75,7 +75,7 @@ Redis, so they need no Redis server.
 
 - [x] Stock levels per SKU and warehouse
 - [x] Stock levels cached for product pages
-- [ ] Reservations at checkout
+- [x] Reservations at checkout
 - [ ] Confirm or release reservations when the payment ends
 - [ ] Release reservations that are never confirmed
 - [ ] Move stock between warehouses
