@@ -31,8 +31,8 @@ test("a stock count sets the units on hand of a SKU in a warehouse", async () =>
   expect(response.body).toEqual({
     sku: "MUG-RED",
     levels: [
-      { warehouse: "bengaluru", onHand: 40 },
-      { warehouse: "delhi", onHand: 12 },
+      { warehouse: "bengaluru", onHand: 40, reserved: 0, available: 40 },
+      { warehouse: "delhi", onHand: 12, reserved: 0, available: 12 },
     ],
   });
 });
@@ -43,7 +43,9 @@ test("a new stock count replaces the last one", async () => {
 
   const response = await request(app).get("/stock/MUG-RED").expect(200);
 
-  expect(response.body.levels).toEqual([{ warehouse: "delhi", onHand: 9 }]);
+  expect(response.body.levels).toEqual([
+    { warehouse: "delhi", onHand: 9, reserved: 0, available: 9 },
+  ]);
 });
 
 test("a SKU with no stock count is not found", async () => {
@@ -64,7 +66,9 @@ test("levels that have been read once come from the cache", async () => {
 
   const response = await request(app).get("/stock/MUG-RED").expect(200);
 
-  expect(response.body.levels).toEqual([{ warehouse: "delhi", onHand: 12 }]);
+  expect(response.body.levels).toEqual([
+    { warehouse: "delhi", onHand: 12, reserved: 0, available: 12 },
+  ]);
 });
 
 test("a stock count removes the cached levels of its SKU", async () => {
@@ -74,5 +78,7 @@ test("a stock count removes the cached levels of its SKU", async () => {
 
   const response = await request(app).get("/stock/MUG-RED").expect(200);
 
-  expect(response.body.levels).toEqual([{ warehouse: "delhi", onHand: 9 }]);
+  expect(response.body.levels).toEqual([
+    { warehouse: "delhi", onHand: 9, reserved: 0, available: 9 },
+  ]);
 });

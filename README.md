@@ -1,18 +1,30 @@
 # Inventory API
 
-Keeps the stock levels of the TechNova web shop, per product and warehouse. Product pages read
-them through a Redis cache.
+Keeps the stock levels of the TechNova web shop, per product and warehouse, and holds stock for
+orders between checkout and payment. Product pages read the levels through a Redis cache.
 
 > This repository is demo data for EnterpriseMind. TechNova and the people in its history are
 > fictional.
 
 ## API
 
-| Method | Path                     | What it does                                    |
-| ------ | ------------------------ | ----------------------------------------------- |
-| GET    | `/health`                | Answers `{"status": "ok"}`                      |
-| GET    | `/stock/:sku`            | Units on hand of a SKU in each warehouse        |
-| PUT    | `/stock/:sku/:warehouse` | Records a stock count, such as `{"onHand": 40}` |
+| Method | Path                     | What it does                                                 |
+| ------ | ------------------------ | ------------------------------------------------------------ |
+| GET    | `/health`                | Answers `{"status": "ok"}`                                   |
+| GET    | `/stock/:sku`            | Units on hand, held and available of a SKU in each warehouse |
+| PUT    | `/stock/:sku/:warehouse` | Records a stock count, such as `{"onHand": 40}`              |
+| POST   | `/reservations`          | Holds units for an order, as described below                 |
+
+## Reservations
+
+Checkout holds the units of an order in one warehouse:
+
+```json
+{ "orderId": "order-1042", "warehouse": "delhi", "items": [{ "sku": "MUG-RED", "quantity": 2 }] }
+```
+
+Held units no longer count as available. When any item is short, nothing is held and the API
+answers 409. A stock count below the units held gets 409 too, and the old count stays.
 
 ## Run it
 
@@ -63,7 +75,7 @@ Redis, so they need no Redis server.
 
 - [x] Stock levels per SKU and warehouse
 - [x] Stock levels cached for product pages
-- [ ] Reservations at checkout
+- [x] Reservations at checkout
 - [ ] Confirm or release reservations when the payment ends
 - [ ] Release reservations that are never confirmed
 - [ ] Move stock between warehouses
