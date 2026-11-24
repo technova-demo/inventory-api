@@ -8,12 +8,14 @@ orders between checkout and payment. Product pages read the levels through a Red
 
 ## API
 
-| Method | Path                     | What it does                                                 |
-| ------ | ------------------------ | ------------------------------------------------------------ |
-| GET    | `/health`                | Answers `{"status": "ok"}`                                   |
-| GET    | `/stock/:sku`            | Units on hand, held and available of a SKU in each warehouse |
-| PUT    | `/stock/:sku/:warehouse` | Records a stock count, such as `{"onHand": 40}`              |
-| POST   | `/reservations`          | Holds units for an order, as described below                 |
+| Method | Path                        | What it does                                                             |
+| ------ | --------------------------- | ------------------------------------------------------------------------ |
+| GET    | `/health`                   | Answers `{"status": "ok"}`                                               |
+| GET    | `/stock/:sku`               | Units on hand, held and available of a SKU in each warehouse             |
+| PUT    | `/stock/:sku/:warehouse`    | Records a stock count, such as `{"onHand": 40}`                          |
+| POST   | `/reservations`             | Holds units for an order, as described below                             |
+| POST   | `/reservations/:id/confirm` | Takes the held units off the units on hand, once the payment is captured |
+| POST   | `/reservations/:id/release` | Puts the held units back on sale, when the payment fails                 |
 
 ## Reservations
 
@@ -25,6 +27,11 @@ Checkout holds the units of an order in one warehouse:
 
 Held units no longer count as available. When any item is short, nothing is held and the API
 answers 409. A stock count below the units held gets 409 too, and the old count stays.
+
+The payment service ends each reservation when the payment ends. It confirms the reservation when
+CardPay captures the payment, which takes the held units off the units on hand, and releases it
+when the payment fails, which puts them back on sale. A reservation ends once: a repeated call
+gets 409 and changes nothing.
 
 ## Run it
 
@@ -76,6 +83,6 @@ Redis, so they need no Redis server.
 - [x] Stock levels per SKU and warehouse
 - [x] Stock levels cached for product pages
 - [x] Reservations at checkout
-- [ ] Confirm or release reservations when the payment ends
+- [x] Confirm or release reservations when the payment ends
 - [ ] Release reservations that are never confirmed
 - [ ] Move stock between warehouses

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import type { Pool, PoolClient } from "pg";
 
 import type { Dependencies } from "./app";
@@ -17,6 +17,8 @@ export interface ReservationRequest {
   items: ReservationItem[];
 }
 
+export type ReservationOutcome = "confirmed" | "released";
+
 export class OrderAlreadyReserved extends Error {}
 
 export class StockTooLow extends Error {
@@ -25,8 +27,17 @@ export class StockTooLow extends Error {
   }
 }
 
+export class ReservationNotPending extends Error {}
+
 const INVALID_RESERVATION =
   "Send an orderId, a warehouse and items with distinct SKUs and quantities of 1 or more";
+
+// Confirmed units leave the warehouse with the order, so they also come off the units on hand.
+const STOCK_UPDATE_FOR: Record<ReservationOutcome, string> = {
+  confirmed: `UPDATE stock SET on_hand = on_hand - $3, reserved = reserved - $3
+              WHERE sku = $1 AND warehouse = $2`,
+  released: "UPDATE stock SET reserved = reserved - $3 WHERE sku = $1 AND warehouse = $2",
+};
 
 export async function createReservation(pool: Pool, request: ReservationRequest): Promise<number> {
   return inTransaction(pool, async (client) => {
@@ -40,6 +51,34 @@ export async function createReservation(pool: Pool, request: ReservationRequest)
       );
     }
     return id;
+  });
+}
+
+/** Ends a pending reservation and returns the SKUs whose stock levels changed. */
+export async function endReservation(
+  pool: Pool,
+  id: number,
+  outcome: ReservationOutcome,
+): Promise<string[]> {
+  return inTransaction(pool, async (client) => {
+    // Only a pending reservation can end, so a callback that comes twice changes the stock once.
+    const ended = await client.query<{ warehouse: string }>(
+      `UPDATE reservations SET status = $2
+       WHERE id = $1 AND status = 'pending' RETURNING warehouse`,
+      [id, outcome],
+    );
+    if (ended.rows.length === 0) {
+      throw new ReservationNotPending(`Reservation ${id} is not pending`);
+    }
+    const warehouse = ended.rows[0].warehouse;
+    const items = await client.query<ReservationItem>(
+      "SELECT sku, quantity FROM reservation_items WHERE reservation_id = $1",
+      [id],
+    );
+    for (const item of items.rows.sort(bySku)) {
+      await client.query(STOCK_UPDATE_FOR[outcome], [item.sku, warehouse, item.quantity]);
+    }
+    return items.rows.map((item) => item.sku);
   });
 }
 
@@ -94,7 +133,24 @@ function readReservationRequest(body: unknown): ReservationRequest | null {
     : null;
 }
 
-export function reservationRoutes({ pool, redis }: Dependencies): Router {
+function endReservationRoute({ pool, redis }: Dependencies, outcome: ReservationOutcome) {
+  return async (request: Request<{ id: string }>, response: Response) => {
+    const id = Number(request.params.id);
+    try {
+      const skus = await endReservation(pool, id, outcome);
+      await forgetLevels(redis, skus);
+      response.json({ id, status: outcome });
+    } catch (error) {
+      if (!(error instanceof ReservationNotPending)) {
+        throw error;
+      }
+      response.status(409).json({ error: "The reservation has already ended" });
+    }
+  };
+}
+
+export function reservationRoutes(dependencies: Dependencies): Router {
+  const { pool, redis } = dependencies;
   const router = Router();
 
   router.post("/", async (request, response) => {
@@ -118,6 +174,8 @@ export function reservationRoutes({ pool, redis }: Dependencies): Router {
       }
     }
   });
+  router.post("/:id/confirm", endReservationRoute(dependencies, "confirmed"));
+  router.post("/:id/release", endReservationRoute(dependencies, "released"));
 
   return router;
 }

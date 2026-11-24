@@ -113,3 +113,42 @@ test("a stock count below the units held is refused", async () => {
     available: 0,
   });
 });
+
+test("confirming a reservation takes its units off the units on hand", async () => {
+  const reservation = await reserve("order-1", [{ sku: "MUG-RED", quantity: 3 }]).expect(201);
+
+  const response = await request(app)
+    .post(`/reservations/${reservation.body.id}/confirm`)
+    .expect(200);
+
+  expect(response.body).toEqual({ id: reservation.body.id, status: "confirmed" });
+  expect(await readDelhiLevel("MUG-RED")).toEqual({
+    warehouse: "delhi",
+    onHand: 7,
+    reserved: 0,
+    available: 7,
+  });
+});
+
+test("releasing a reservation puts its units back on sale", async () => {
+  const reservation = await reserve("order-1", [{ sku: "MUG-RED", quantity: 3 }]).expect(201);
+
+  await request(app).post(`/reservations/${reservation.body.id}/release`).expect(200);
+
+  expect(await readDelhiLevel("MUG-RED")).toEqual({
+    warehouse: "delhi",
+    onHand: 10,
+    reserved: 0,
+    available: 10,
+  });
+});
+
+test("a reservation ends once", async () => {
+  const reservation = await reserve("order-1", [{ sku: "MUG-RED", quantity: 3 }]).expect(201);
+  await request(app).post(`/reservations/${reservation.body.id}/confirm`).expect(200);
+
+  await request(app).post(`/reservations/${reservation.body.id}/confirm`).expect(409);
+  await request(app).post(`/reservations/${reservation.body.id}/release`).expect(409);
+
+  expect(await readDelhiLevel("MUG-RED")).toMatchObject({ onHand: 7, reserved: 0 });
+});
