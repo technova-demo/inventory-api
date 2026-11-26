@@ -152,3 +152,9 @@ test("a reservation ends once", async () => {
 
   expect(await readDelhiLevel("MUG-RED")).toMatchObject({ onHand: 7, reserved: 0 });
 });
+
+test("an unknown reservation is not found", async () => {
+  await request(app).post("/reservations/999/confirm").expect(404);
+  await request(app).post("/reservations/order-1/release").expect(404);
+  await request(app).post("/reservations/12345678901/confirm").expect(404);
+});

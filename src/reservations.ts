@@ -27,10 +27,15 @@ export class StockTooLow extends Error {
   }
 }
 
+export class ReservationNotFound extends Error {}
+
 export class ReservationNotPending extends Error {}
 
 const INVALID_RESERVATION =
   "Send an orderId, a warehouse and items with distinct SKUs and quantities of 1 or more";
+
+// Nine digits always fit PostgreSQL's integer type, so a longer id cannot name a reservation.
+const RESERVATION_ID = /^[1-9][0-9]{0,8}$/;
 
 // Confirmed units leave the warehouse with the order, so they also come off the units on hand.
 const STOCK_UPDATE_FOR: Record<ReservationOutcome, string> = {
@@ -68,6 +73,10 @@ export async function endReservation(
       [id, outcome],
     );
     if (ended.rows.length === 0) {
+      const found = await client.query("SELECT 1 FROM reservations WHERE id = $1", [id]);
+      if (found.rows.length === 0) {
+        throw new ReservationNotFound(`No reservation ${id}`);
+      }
       throw new ReservationNotPending(`Reservation ${id} is not pending`);
     }
     const warehouse = ended.rows[0].warehouse;
@@ -135,16 +144,23 @@ function readReservationRequest(body: unknown): ReservationRequest | null {
 
 function endReservationRoute({ pool, redis }: Dependencies, outcome: ReservationOutcome) {
   return async (request: Request<{ id: string }>, response: Response) => {
+    if (!RESERVATION_ID.test(request.params.id)) {
+      response.status(404).json({ error: "Reservation not found" });
+      return;
+    }
     const id = Number(request.params.id);
     try {
       const skus = await endReservation(pool, id, outcome);
       await forgetLevels(redis, skus);
       response.json({ id, status: outcome });
     } catch (error) {
-      if (!(error instanceof ReservationNotPending)) {
+      if (error instanceof ReservationNotFound) {
+        response.status(404).json({ error: "Reservation not found" });
+      } else if (error instanceof ReservationNotPending) {
+        response.status(409).json({ error: "The reservation has already ended" });
+      } else {
         throw error;
       }
-      response.status(409).json({ error: "The reservation has already ended" });
     }
   };
 }
